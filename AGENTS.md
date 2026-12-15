@@ -7,11 +7,9 @@ target produces identical results either way.
 
 Module path: `github.com/muquit/pqc-probe`
 
-Look at pqc.png, an existing checker
-
 ## Requirements
 
-- go 1.26 or newer. Needed for `tls.SecP256r1MLKEM768` and
+- go 1.27 or newer. Needed for `tls.SecP256r1MLKEM768` and
   `tls.SecP384r1MLKEM1024`. `tls.X25519MLKEM768` (1.24) and
   `ConnectionState.CurveID` (1.25) are older.
 - v1 uses the standard library only. Do not add dependencies without asking.
