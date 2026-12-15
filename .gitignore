@@ -1,5 +1,4 @@
 bin/
-Formula/
 pqc-probe
 *.pem
 sites.txt
