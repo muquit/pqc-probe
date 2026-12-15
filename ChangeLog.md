@@ -43,7 +43,7 @@
 * Add a Verdict line to the web card, like the command line output.
 * Explain the ECDSA P-256 check in the web page and in the docs.
 
-(Dec-07-2026)
+(Dec-14-2026)
 
 
 # v1.0.1
