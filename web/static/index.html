@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>pqc-probe</title>
+<style>
+:root {
+  --bg: #f4f1ea;
+  --panel: #fbfaf6;
+  --ink: #1d1c1a;
+  --muted: #6b675f;
+  --line: #d9d4c7;
+  --good: #0b6b4f;
+  --bad: #a3271d;
+  --warn: #8a5a00;
+  --accent: #1d1c1a;
+  --accent-ink: #f4f1ea;
+  --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #131412;
+    --panel: #1b1c19;
+    --ink: #e9e6de;
+    --muted: #9b978c;
+    --line: #34352f;
+    --good: #5fd3a5;
+    --bad: #ff8a7a;
+    --warn: #f0c060;
+    --accent: #e9e6de;
+    --accent-ink: #131412;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--ink); font-family: var(--sans); line-height: 1.5; }
+body { margin: 0; padding: 3rem 1.25rem 4rem; }
+main { max-width: 38rem; margin: 0 auto; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
+.ver { color: var(--muted); font: 0.8rem var(--mono); text-decoration: none; }
+.ver:hover { text-decoration: underline; }
+h1 { margin: 0; font: 600 1.05rem/1 var(--mono); letter-spacing: 0.02em; }
+h1::before { content: "> "; color: var(--muted); }
+.tag { margin: 0.6rem 0 2rem; font-size: 1.6rem; line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
+form { display: flex; border: 1.5px solid var(--ink); background: var(--panel); }
+form:focus-within { outline: 3px solid var(--line); outline-offset: 2px; }
+input { flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; padding: 0.8rem 0.9rem; font: 1rem var(--mono); outline: none; }
+input::placeholder { color: var(--muted); }
+button { border: 0; border-left: 1.5px solid var(--ink); background: var(--accent); color: var(--accent-ink); padding: 0 1.3rem; font: 600 0.95rem var(--sans); cursor: pointer; }
+button:disabled { opacity: 0.55; cursor: progress; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.hint { margin: 0.6rem 0 0; color: var(--muted); font-size: 0.85rem; }
+#status { min-height: 1.5rem; margin: 0.4rem 0 0; color: var(--muted); font-size: 0.9rem; }
+#status.err { color: var(--bad); }
+#results { margin-top: 0.8rem; }
+.card { margin-top: 1rem; background: var(--panel); border: 1px solid var(--line); border-left: 6px solid var(--muted); padding: 1.2rem 1.3rem 1.3rem; }
+.card[data-verdict="pq"] { border-left-color: var(--good); }
+.card[data-verdict="no_pq"] { border-left-color: var(--bad); }
+.card[data-verdict="error"] { border-left-color: var(--warn); }
+.verdict { margin: 0; font-size: 1.3rem; line-height: 1.25; }
+[data-verdict="pq"] .verdict { color: var(--good); }
+[data-verdict="no_pq"] .verdict { color: var(--bad); }
+[data-verdict="error"] .verdict { color: var(--warn); }
+.summary { margin: 0.35rem 0 0; color: var(--muted); font-size: 0.95rem; overflow-wrap: anywhere; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.45rem 1.5rem; margin: 1.2rem 0 0; padding-top: 1rem; border-top: 1px dashed var(--line); }
+dt { color: var(--muted); font-size: 0.9rem; }
+dd { margin: 0; font: 0.92rem var(--mono); overflow-wrap: anywhere; }
+dd.pending { color: var(--muted); }
+.card[data-state="loading"] dl, .card[data-state="loading"] .groups { display: none; }
+.groups { list-style: none; margin: 1rem 0 0; padding: 0.9rem 0 0; border-top: 1px dashed var(--line); font: 0.88rem var(--mono); }
+.groups:empty { display: none; }
+.groups li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.15rem 0; }
+.groups .yes { color: var(--good); }
+.groups .no { color: var(--muted); }
+.groups .fail { color: var(--warn); }
+.note { margin: 1rem 0 0; font-size: 0.9rem; }
+.note:empty { display: none; }
+.about { margin-top: 2rem; border-top: 1px solid var(--line); padding-top: 1rem; font-size: 0.95rem; }
+.about summary { cursor: pointer; font-weight: 600; }
+.about h3 { margin: 1.2rem 0 0.2rem; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+.about p { margin: 0.2rem 0 0; }
+.about code { font-family: var(--mono); font-size: 0.9em; }
+footer { margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+footer code { font-family: var(--mono); }
+footer a { color: inherit; }
+footer hr { border: 0; border-top: 1px solid var(--line); margin: 0.75rem 0; }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <h1>pqc-probe</h1>
+    <a class="ver" href="https://github.com/muquit/pqc-probe" target="_blank" rel="noopener noreferrer">{{VERSION}}</a>
+  </header>
+  <p class="tag">Does this server negotiate post-quantum key exchange?</p>
+
+  <form id="form" autocomplete="off">
+    <label class="sr" for="domain">Domains</label>
+    <input id="domain" name="domain" type="text" inputmode="url" maxlength="2000"
+           autocapitalize="off" autocorrect="off" spellcheck="false" required
+           placeholder="example.com, https://example.org/ ...">
+    <button id="go" type="submit">Check</button>
+  </form>
+  <p class="hint">Separate several domains with commas or spaces.</p>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <div id="results"></div>
+
+  <template id="card-tpl">
+    <section class="card">
+      <h2 class="verdict"></h2>
+      <p class="summary"></p>
+      <dl>
+        <dt>Domain</dt><dd data-f="domain"></dd>
+        <dt>Key exchange</dt><dd data-f="kex"></dd>
+        <dt>TLS version</dt><dd data-f="tls"></dd>
+        <dt>Cipher suite</dt><dd data-f="cipher"></dd>
+        <dt>Handshake</dt><dd data-f="took"></dd>
+        <dt>Certificate</dt><dd data-f="cert"></dd>
+        <dt>Server key</dt><dd data-f="skey"></dd>
+        <dt>Chain</dt><dd data-f="chain"></dd>
+        <dt>ECDSA P-256</dt><dd data-f="p256"></dd>
+        <dt>Verdict</dt><dd data-f="verdict"></dd>
+        <dt>Checked</dt><dd data-f="when"></dd>
+      </dl>
+      <ul class="groups"></ul>
+      <p class="note"></p>
+    </section>
+  </template>
+
+  <details class="about">
+    <summary>Explanation</summary>
+    <h3>Key exchange</h3>
+    <p>When a browser opens an HTTPS connection, both sides first agree on a
+    secret key, then use it to encrypt everything that follows. Today that
+    agreement usually relies on elliptic curve math (X25519). A large enough
+    quantum computer, if one is built, could break it.</p>
+    <h3>Why it matters now</h3>
+    <p>Someone can record encrypted traffic today and decrypt it years later,
+    once such a computer exists. This is called "harvest now, decrypt later".
+    It matters most for data that must stay secret for a long time.</p>
+    <h3>Post-quantum key exchange</h3>
+    <p>The fix is a hybrid: classic X25519 combined with ML-KEM, a
+    quantum-resistant algorithm standardized by NIST. The best known name is
+    <code>X25519MLKEM768</code>. The key exchange stays secure as long as
+    either half holds.</p>
+    <h3>Reading the result</h3>
+    <p><strong>Supported:</strong> the server accepts a hybrid group. Most
+    current browsers offer one, so visitors get the protection
+    automatically.</p>
+    <p><strong>Not supported:</strong> connections fall back to classic key
+    exchange. That is still secure against today's computers, but recorded
+    traffic is not protected against a future quantum one. Many large sites are
+    in this state today.</p>
+    <h3>ECDSA P-256 check</h3>
+    <p>This is separate from the post-quantum result. It is about the
+    certificate chain, not the key exchange. Chrome has announced that from
+    March 15, 2027 it will stop trusting certificate authority (CA) keys that
+    use ECDSA P-256. A site whose chain includes such a CA will show visitors a
+    full-page warning in Chrome.</p>
+    <p><strong>Pass:</strong> no CA certificate in the chain has an ECDSA
+    P-256 key. RSA and ECDSA P-384 CAs are not affected.</p>
+    <p><strong>Fail:</strong> a CA certificate in the chain, whether a root,
+    an intermediate or a cross-certificate, has an ECDSA P-256 key, and the check names it. Ask your
+    certificate provider for a certificate from a different chain before that
+    date. The server's own key does not count, so a P-256 server key alone
+    still passes, although Google also encourages moving it away from P-256.
+    The rule only applies to chains that lead to a root in the Chrome Root
+    Store, so a chain that does not verify, such as one from a private CA, is
+    not checked.</p>
+    <p>A pass here says nothing about post-quantum protection, and a fail does
+    not change the key exchange verdict.</p>
+    <h3>What this check does not cover</h3>
+    <p>It tests the key exchange only. Certificates and signatures are still
+    classical everywhere. It also tests one server at one moment, and sites
+    behind a CDN or load balancer can answer differently from place to
+    place.</p>
+    <h3>Enabling it</h3>
+    <p>Use TLS software with hybrid ML-KEM support, such as OpenSSL 3.5 or
+    newer or a recent go release, or put a CDN that supports it in front of
+    your site.</p>
+  </details>
+
+  <footer>
+    API: <code>GET /api/check?domain=example.com</code>
+    <hr>
+    Project: <a href="https://github.com/muquit/pqc-probe" target="_blank" rel="noopener noreferrer">https://github.com/muquit/pqc-probe</a>
+  </footer>
+</main>
+<script>
+(function () {
+  var MAX_DOMAINS = 10;
+  var CONCURRENCY = 3;
+
+  var form = document.getElementById("form");
+  var input = document.getElementById("domain");
+  var go = document.getElementById("go");
+  var statusEl = document.getElementById("status");
+  var results = document.getElementById("results");
+  var tpl = document.getElementById("card-tpl");
+
+  var TITLES = {
+    pq: "Post-quantum key exchange: supported",
+    no_pq: "No post-quantum key exchange",
+    error: "Could not complete the check"
+  };
+
+  function setStatus(msg, isErr) {
+    statusEl.textContent = msg;
+    statusEl.className = isErr ? "err" : "";
+  }
+
+  function parseDomains(text) {
+    var seen = {};
+    return text.split(/[\s,]+/).filter(function (d) {
+      var key = d.toLowerCase();
+      if (!d || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    });
+  }
+
+  function newCard(domain) {
+    var card = tpl.content.firstElementChild.cloneNode(true);
+    card.setAttribute("data-state", "loading");
+    card.setAttribute("data-verdict", "loading");
+    card.querySelector(".verdict").textContent = domain;
+    card.querySelector(".summary").textContent = "Checking ...";
+    results.appendChild(card);
+    return card;
+  }
+
+  function field(card, name, text) {
+    var el = card.querySelector('[data-f="' + name + '"]');
+    el.textContent = text || "-";
+    el.className = text ? "" : "pending";
+  }
+
+  function fill(card, r) {
+    var verdict = TITLES[r.verdict] ? r.verdict : "error";
+    card.setAttribute("data-state", "done");
+    card.setAttribute("data-verdict", verdict);
+    card.querySelector(".verdict").textContent = TITLES[verdict];
+
+    var summary = "";
+    if (verdict === "pq") {
+      summary = "The server completed a handshake when offered only hybrid ML-KEM groups.";
+    } else if (verdict === "no_pq") {
+      summary = "The server did not accept a hybrid ML-KEM group.";
+    } else {
+      summary = r.error || "";
+    }
+    card.querySelector(".summary").textContent = summary;
+
+    field(card, "domain", r.domain + (r.port && r.port !== "443" ? ":" + r.port : ""));
+    field(card, "kex", r.key_exchange);
+    field(card, "tls", r.tls_version);
+    field(card, "cipher", r.cipher_suite);
+    field(card, "took", r.key_exchange ? r.took_ms + " ms" : "");
+
+    var cert = "";
+    if (r.cert_valid === true) cert = "valid";
+    else if (r.cert_valid === false) cert = "not verified: " + (r.cert_error || "unknown");
+    field(card, "cert", cert);
+
+    var chain = (r.chain || []).map(function (c) { return c.subject + " (" + c.key + ")"; }).join(" \u2192 ");
+    var tail = (r.chain || []).slice(-1)[0];
+    if (chain && tail && tail.root && !tail.sent) chain += " (root, not sent)";
+    field(card, "chain", chain);
+    field(card, "skey", r.server_key);
+
+    var p256 = "";
+    if (r.ecdsa_p256_cas && r.ecdsa_p256_cas.length) {
+      p256 = "\u274C fail: " + r.ecdsa_p256_cas.map(function (n) { return "\u201c" + n + "\u201d"; }).join(", ") +
+        " in this chain has an ECDSA P-256 key";
+    } else if (r.chain && r.chain.length && r.cert_valid === false) {
+      p256 = "not checked, the chain did not verify to a trusted root";
+    } else if (r.chain && r.chain.length) {
+      p256 = "\u2705 pass: no CA certificate in the chain uses ECDSA P-256";
+    }
+    field(card, "p256", p256);
+
+    var line = "";
+    if (verdict === "pq") line = "post-quantum key exchange is supported \u2705";
+    else if (verdict === "no_pq") line = "no post-quantum key exchange \u274C";
+    else line = "ERROR: " + (r.error || "unknown") + " \u274C";
+    field(card, "verdict", line);
+
+    var when = r.checked_at ? new Date(r.checked_at).toLocaleString() : "";
+    field(card, "when", when + (r.cached ? " (cached)" : ""));
+
+    var list = card.querySelector(".groups");
+    list.textContent = "";
+    (r.groups || []).forEach(function (g) {
+      var li = document.createElement("li");
+      var name = document.createElement("span");
+      var state = document.createElement("span");
+      name.textContent = g.group;
+      if (g.supported) { state.textContent = "accepted"; state.className = "yes"; }
+      else if (g.error) { state.textContent = "error"; state.className = "fail"; }
+      else { state.textContent = "not accepted"; state.className = "no"; }
+      li.appendChild(name);
+      li.appendChild(state);
+      list.appendChild(li);
+    });
+
+    card.querySelector(".note").textContent = r.note || "";
+  }
+
+  // A request the API refused (bad input, rate limit, busy) shows as an
+  // error card with the server's message.
+  function failCard(card, domain, message) {
+    fill(card, { verdict: "error", domain: domain, error: message });
+  }
+
+  async function checkOne(card, domain) {
+    try {
+      var resp = await fetch("/api/check?domain=" + encodeURIComponent(domain), {
+        headers: { Accept: "application/json" }
+      });
+      var data = await resp.json().catch(function () { return {}; });
+      if (!resp.ok) {
+        failCard(card, domain, data.error || "Request failed (" + resp.status + ")");
+      } else {
+        fill(card, data);
+      }
+    } catch (e) {
+      failCard(card, domain, "Could not reach the server.");
+    }
+  }
+
+  async function checkAll(domains) {
+    results.textContent = "";
+    var cards = domains.map(newCard);
+    var next = 0, done = 0;
+
+    function progress() {
+      setStatus(done < domains.length && domains.length > 1
+        ? "Checked " + done + " of " + domains.length + " ..." : "", false);
+    }
+    progress();
+
+    async function worker() {
+      while (next < domains.length) {
+        var i = next++;
+        await checkOne(cards[i], domains[i]);
+        done++;
+        progress();
+      }
+    }
+    var workers = [];
+    for (var w = 0; w < Math.min(CONCURRENCY, domains.length); w++) workers.push(worker());
+    await Promise.all(workers);
+  }
+
+  async function run(text) {
+    var domains = parseDomains(text);
+    if (!domains.length) return;
+    var note = "";
+    if (domains.length > MAX_DOMAINS) {
+      note = "Checking the first " + MAX_DOMAINS + " of " + domains.length + " domains.";
+      domains = domains.slice(0, MAX_DOMAINS);
+    }
+    history.replaceState(null, "", "?domain=" + encodeURIComponent(domains.join(",")));
+    go.disabled = true;
+    try {
+      await checkAll(domains);
+      setStatus(note, false);
+    } finally {
+      go.disabled = false;
+    }
+  }
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    run(input.value);
+  });
+
+  var pre = new URLSearchParams(location.search).get("domain");
+  if (pre) {
+    input.value = pre.split(",").join(", ");
+    run(pre);
+  } else {
+    input.focus();
+  }
+})();
+</script>
+</body>
+</html>
